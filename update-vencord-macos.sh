@@ -167,8 +167,9 @@ fi
 
 if [ "$status" -ne 0 ] || grep -q "Something went wrong" "$INJECT_LOG"; then
     if grep -qiE "permission|not permitted|EPERM|EACCES" "$INJECT_LOG"; then
-        echo -e "\n${YELLOW}macOS bloque la modification de Discord.app. Autorise ton terminal dans"
-        echo -e "Réglages Système > Confidentialité et sécurité > Gestion des apps, puis relance le script.${NC}"
+        echo -e "\n${YELLOW}macOS bloque l'accès à Discord. Dans Réglages Système > Confidentialité et sécurité,"
+        echo -e "autorise ton terminal dans « Gestion des apps » ET « Accès complet au disque »,"
+        echo -e "puis quitte le terminal (Cmd+Q), rouvre-le et relance le script.${NC}"
     fi
     fail "pnpm inject a échoué."
 fi

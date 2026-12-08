@@ -32,4 +32,4 @@ Requires `node` (git and pnpm are installed if missing). Run:
 ./update-vencord-macos.sh
 ```
 
-It quits Discord, then injects into `Discord.app` (stable, PTB or Canary, in `/Applications` or `~/Applications`) and deploys to Vesktop (`~/Library/Application Support/vesktop`) if present. If the inject is refused, allow your terminal in System Settings > Privacy & Security > App Management. `VENCORD_SKIP_DEPLOY=1 ./update-vencord-macos.sh` stops right after the build.
+It quits Discord, then injects into `Discord.app` (stable, PTB or Canary, in `/Applications` or `~/Applications`) and deploys to Vesktop (`~/Library/Application Support/vesktop`) if present. If the inject is refused, allow your terminal in System Settings > Privacy & Security under both App Management and Full Disk Access (Discord's data folder is protected), then restart the terminal. `VENCORD_SKIP_DEPLOY=1 ./update-vencord-macos.sh` stops right after the build.
