@@ -53,15 +53,23 @@ WANTED_PNPM="$(node -e '
     const pm = require(process.argv[1]).packageManager ?? "";
     process.stdout.write(pm.match(/^pnpm@([^+]+)/)?.[1] ?? "");
 ' "$VENCORD_DIR/package.json")"
-CURRENT_PNPM="$(cd "$SCRIPT_DIR" && pnpm --version 2>/dev/null || true)"
+# Lancé depuis un dossier vide : dans un projet (ou sous un package.json parent, ex. ~/package.json),
+# pnpm lirait/écrirait le "packageManager" de ce projet au lieu de toucher au pnpm global.
+PNPM_TMP="$(mktemp -d)"
+CURRENT_PNPM="$(cd "$PNPM_TMP" && pnpm --version 2>/dev/null || true)"
 if [ -n "$WANTED_PNPM" ] && [ -n "$CURRENT_PNPM" ] && node -e '
     const [a, b] = process.argv.slice(1);
     process.exit(a.localeCompare(b, undefined, { numeric: true }) < 0 ? 0 : 1);
 ' "$CURRENT_PNPM" "$WANTED_PNPM"; then
     echo -e "${CYAN}>> Mise à jour de pnpm ($CURRENT_PNPM -> $WANTED_PNPM)...${NC}"
-    (cd "$SCRIPT_DIR" && pnpm self-update "$WANTED_PNPM") \
-        || echo -e "${YELLOW}>> pnpm self-update a échoué (pnpm installé via Homebrew ?), on continue avec $CURRENT_PNPM.${NC}"
+    PNPM_REAL="$(node -e 'process.stdout.write(require("fs").realpathSync(process.argv[1]))' "$(command -v pnpm)")"
+    if [[ "$PNPM_REAL" == "$(npm root -g)"/* ]]; then
+        npm install -g "pnpm@$WANTED_PNPM"
+    else
+        (cd "$PNPM_TMP" && pnpm self-update "$WANTED_PNPM")
+    fi || echo -e "${YELLOW}>> La mise à jour de pnpm a échoué, on continue avec $CURRENT_PNPM.${NC}"
 fi
+rmdir "$PNPM_TMP"
 
 cd "$VENCORD_DIR"
 
