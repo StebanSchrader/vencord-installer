@@ -129,49 +129,90 @@ if [ -d "$VESKTOP_CONFIG_DIR" ]; then
     echo -e "${GREEN}✔ Vesktop configuré avec le Vencord personnalisé.${NC}"
 fi
 
-# 8. Injection dans Discord (stable, PTB ou Canary, dans /Applications ou ~/Applications)
-DISCORD_APP=""
-for dir in /Applications "$HOME/Applications"; do
-    for name in Discord "Discord PTB" "Discord Canary"; do
-        if [ -z "$DISCORD_APP" ] && [ -d "$dir/$name.app" ]; then
-            DISCORD_APP="$dir/$name.app"
-        fi
-    done
-done
+# 8. Injection dans Discord (stable, PTB, Canary).
+# On ne touche pas à Discord.app : depuis le lanceur de Discord (0.0.424+), modifier son app.asar casse
+# la signature et macOS refuse de l'ouvrir. On charge Vencord depuis le module discord_desktop_core,
+# qui vit hors de l'app signée (~/Library/Application Support/discord/app-x.y.z/modules).
+APP_NAMES=("Discord" "Discord PTB" "Discord Canary")
+DATA_NAMES=("discord" "discordptb" "discordcanary")
 
-# Discord ouvert pendant l'inject ne recharge pas les réglages : on le ferme d'abord
-for name in Discord "Discord PTB" "Discord Canary"; do
+# Discord ouvert pendant l'injection ne recharge pas Vencord : on le ferme d'abord
+RUNNING=()
+for name in "${APP_NAMES[@]}"; do
     if pgrep -xq "$name"; then
         osascript -e "quit app \"$name\"" &>/dev/null || true
         for _ in 1 2 3 4 5 6 7 8 9 10; do pgrep -xq "$name" || break; sleep 0.5; done
         pkill -x "$name" &>/dev/null || true
+        RUNNING+=("$name")
         echo -e "${YELLOW}>> $name fermé.${NC}"
     fi
 done
 
-INJECT_LOG="$(mktemp -t vencord-inject)"
-trap 'rm -f "$INJECT_LOG"' EXIT
-if [ -n "$DISCORD_APP" ]; then
-    echo -e "${CYAN}>> pnpm inject (installation détectée : $DISCORD_APP)...${NC}"
-    set +e
-    pnpm inject --location "$DISCORD_APP" 2>&1 | tee "$INJECT_LOG"
-    status=${PIPESTATUS[0]}
-    set -e
+echo -e "${CYAN}>> Injection de Vencord dans Discord...${NC}"
+DATA_DIRS=()
+for d in "${DATA_NAMES[@]}"; do DATA_DIRS+=("$APP_SUPPORT/$d"); done
+set +e
+node - "$VENCORD_DIR/dist/patcher.js" "${DATA_DIRS[@]}" <<'EOF'
+const fs = require("fs");
+const path = require("path");
+const [patcher, ...dataDirs] = process.argv.slice(2);
+
+// Remplace l'index.js du module (à l'origine : module.exports = require('./core.asar');)
+const shim = `// vencord-installer: load Vencord before Discord's core (keeps Discord.app's signature intact)
+try {
+    const path = require("path");
+    const m = require.main;
+    const [filename, dir] = [m.filename, m.path];
+    // The Vencord patcher locates Discord's app.asar from require.main: point it at <Resources>/vencord/index.js
+    m.filename = path.join(path.dirname(dir), "vencord", "index.js");
+    m.path = path.dirname(m.filename);
+    try { require(${JSON.stringify(patcher)}); }
+    finally { m.filename = filename; m.path = dir; }
+} catch (e) { console.error("[Vencord] failed to load:", e); }
+module.exports = require('./core.asar');
+`;
+
+const dirs = p => fs.readdirSync(p, { withFileTypes: true }).filter(e => e.isDirectory()).map(e => path.join(p, e.name));
+let patched = 0;
+try {
+    for (const data of dataDirs) {
+        if (!fs.existsSync(data)) continue;
+        // app-0.0.424/ (lanceur) ou 0.0.423/ (ancienne installation)
+        for (const host of dirs(data).filter(p => /^(app-)?\d+\.\d+\.\d+$/.test(path.basename(p)))) {
+            const modules = path.join(host, "modules");
+            if (!fs.existsSync(modules)) continue;
+            for (const mod of dirs(modules).filter(p => /^discord_desktop_core(-\d+)?$/.test(path.basename(p)))) {
+                const core = [path.join(mod, "discord_desktop_core"), mod].find(p => fs.existsSync(path.join(p, "core.asar")));
+                if (!core) continue;
+                fs.writeFileSync(path.join(core, "index.js"), shim);
+                console.log(`   ${core}`);
+                patched++;
+            }
+        }
+    }
+} catch (e) {
+    console.error(e.message);
+    process.exit(e.code === "EPERM" || e.code === "EACCES" ? 2 : 1);
+}
+if (!patched) { console.error("Aucune installation de Discord trouvée (lance Discord une fois, puis relance le script)."); process.exit(3); }
+EOF
+status=$?
+set -e
+
+case "$status" in
+    0) ;;
+    2) fail "macOS bloque l'accès aux données de Discord. Relance le script et clique sur « Autoriser » si macOS le demande
+   (sinon : Réglages Système > Confidentialité et sécurité > Accès complet au disque > active ton terminal)." ;;
+    3) fail "Discord n'est pas installé ou n'a jamais été lancé." ;;
+    *) fail "l'injection dans Discord a échoué." ;;
+esac
+
+# Relance les Discord qui étaient ouverts
+for name in "${RUNNING[@]}"; do open -a "$name" &>/dev/null || true; done
+
+if [ ${#RUNNING[@]} -gt 0 ]; then
+    echo -e "\n${GREEN}C'est tout bon. Discord a été relancé avec Vencord.${NC}"
 else
-    echo -e "${YELLOW}>> pnpm inject (Discord introuvable dans /Applications, inject manuel)...${NC}"
-    set +e
-    pnpm inject 2>&1 | tee "$INJECT_LOG"
-    status=${PIPESTATUS[0]}
-    set -e
+    echo -e "\n${GREEN}C'est tout bon. Vencord sera chargé au prochain lancement de Discord.${NC}"
 fi
-
-if [ "$status" -ne 0 ] || grep -q "Something went wrong" "$INJECT_LOG"; then
-    if grep -qiE "permission|not permitted|EPERM|EACCES" "$INJECT_LOG"; then
-        echo -e "\n${YELLOW}macOS bloque l'accès à Discord. Dans Réglages Système > Confidentialité et sécurité,"
-        echo -e "autorise ton terminal dans « Gestion des apps » ET « Accès complet au disque »,"
-        echo -e "puis quitte le terminal (Cmd+Q), rouvre-le et relance le script.${NC}"
-    fi
-    fail "pnpm inject a échoué."
-fi
-
-echo -e "\n${GREEN}C'est tout bon. Relance Discord pour charger Vencord.${NC}"
+echo -e "${CYAN}Après une mise à jour de Discord, relance ce script pour réinjecter Vencord.${NC}"

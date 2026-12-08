@@ -32,4 +32,4 @@ Requires `node` (git and pnpm are installed if missing). Run:
 ./update-vencord-macos.sh
 ```
 
-It quits Discord, then injects into `Discord.app` (stable, PTB or Canary, in `/Applications` or `~/Applications`) and deploys to Vesktop (`~/Library/Application Support/vesktop`) if present. If the inject is refused, allow your terminal in System Settings > Privacy & Security under both App Management and Full Disk Access (Discord's data folder is protected), then restart the terminal. `VENCORD_SKIP_DEPLOY=1 ./update-vencord-macos.sh` stops right after the build.
+It deploys to Vesktop (`~/Library/Application Support/vesktop`) if present, quits Discord (stable, PTB, Canary), loads Vencord from Discord's `discord_desktop_core` module and restarts Discord. `Discord.app` itself is left untouched: since Discord's launcher (0.0.424), patching its `app.asar` like `pnpm inject` does breaks the code signature and macOS refuses to open it. Rerun the script after a Discord update. If macOS asks whether your terminal may access Discord's data, allow it. `VENCORD_SKIP_DEPLOY=1 ./update-vencord-macos.sh` stops right after the build.
