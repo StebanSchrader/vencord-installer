@@ -23,3 +23,13 @@ Requires `git`, `pnpm`, `node`. Run:
 ```
 
 After the build it deploys to Vesktop (`~/.config/vesktop`) and to `~/.config/Vencord/dist` for Discord (native or Flatpak), then tells you whether Discord still needs `pnpm inject` (with `sudo` for a system Flatpak). `VENCORD_SKIP_DEPLOY=1 ./update-vencord.sh` stops right after the build.
+
+## macOS
+
+Requires `node` (git and pnpm are installed if missing). Run:
+
+```bash
+./update-vencord-macos.sh
+```
+
+It quits Discord, then injects into `Discord.app` (stable, PTB or Canary, in `/Applications` or `~/Applications`) and deploys to Vesktop (`~/Library/Application Support/vesktop`) if present. If the inject is refused, allow your terminal in System Settings > Privacy & Security > App Management. `VENCORD_SKIP_DEPLOY=1 ./update-vencord-macos.sh` stops right after the build.
